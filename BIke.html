@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>APEX RIDER: TOKYO VELOCITY</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --cyan: #19d8ff;
+      --blue: #3177ff;
+      --pink: #ff2d86;
+      --lime: #c7ff4f;
+      --amber: #ffbe45;
+      --red: #ff314f;
+    }
+    * { box-sizing: border-box; user-select: none; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #03050b; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    canvas { display: block; width: 100vw; height: 100vh; image-rendering: auto; transform: translateZ(0); }
+    .hud-glass {
+      background: linear-gradient(135deg, rgba(8, 18, 34, .58), rgba(7, 9, 19, .34));
+      border: 1px solid rgba(124, 220, 255, .18);
+      box-shadow: 0 18px 80px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255,255,255,.08);
+    }
+    .neon-title {
+      text-shadow: 0 0 22px rgba(25,216,255,.55), 0 0 44px rgba(255,45,134,.3);
+    }
+    .scanline::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(to bottom, rgba(255,255,255,.045), rgba(255,255,255,.045) 1px, transparent 1px, transparent 4px);
+      mix-blend-mode: overlay;
+      opacity: .16;
+    }
+    .rpm-bar {
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #20d7ff, #c7ff4f 48%, #ffbe45 72%, #ff314f);
+      transform-origin: left center;
+      box-shadow: 0 0 20px rgba(25,216,255,.42);
+    }
+    .pulse-hot { animation: pulseHot .6s infinite alternate; }
+    @keyframes pulseHot {
+      from { filter: drop-shadow(0 0 4px rgba(255,49,79,.5)); opacity: .72; }
+      to { filter: drop-shadow(0 0 18px rgba(255,49,79,.95)); opacity: 1; }
+    }
+    .button-focus:focus-visible { outline: 2px solid rgba(25,216,255,.95); outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main id="app" class="relative w-screen h-screen overflow-hidden bg-[#03050b] text-white scanline">
+    <canvas id="gameCanvas" aria-label="APEX RIDER TOKYO VELOCITY game canvas"></canvas>
+
+    <section id="menuScreen" class="absolute inset-0 z-30 flex items-center justify-center p-4 sm:p-8">
+      <div class="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(25,216,255,.2),transparent_42%),linear-gradient(180deg,rgba(4,8,18,.4),rgba(1,2,8,.95))]"></div>
+      <div class="relative w-full max-w-6xl">
+        <div class="mb-8">
+          <p class="text-sm tracking-[.45em] text-cyan-200/80">MIDNIGHT EXPRESSWAY TRIAL</p>
+          <h1 class="neon-title mt-2 text-5xl font-black tracking-wide sm:text-7xl lg:text-8xl">APEX RIDER</h1>
+          <p class="mt-1 text-2xl font-semibold tracking-[.3em] text-pink-300 sm:text-4xl">TOKYO VELOCITY</p>
+        </div>
+
+        <div class="grid gap-4 lg:grid-cols-3" id="bikeCards"></div>
+
+        <div class="mt-6 flex flex-col gap-3 rounded-lg border border-cyan-200/15 bg-black/30 p-4 text-sm text-slate-200 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between">
+          <div class="grid gap-1">
+            <span><b class="text-cyan-200">Steer:</b> A/D or Arrow Keys</span>
+            <span><b class="text-cyan-200">Throttle/Brake:</b> W/S or Up/Down</span>
+            <span><b class="text-cyan-200">Nitro:</b> Space when charged</span>
+          </div>
+          <button id="startButton" class="button-focus rounded-md bg-cyan-300 px-7 py-3 font-black tracking-[.2em] text-slate-950 shadow-[0_0_28px_rgba(25,216,255,.45)] transition hover:bg-white">START RUN</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="hud" class="pointer-events-none absolute inset-0 z-20 hidden">
+      <div class="absolute left-3 right-3 top-3 flex items-start justify-between gap-3 sm:left-5 sm:right-5 sm:top-5">
+        <div class="hud-glass rounded-lg p-3 backdrop-blur-md sm:min-w-72 sm:p-4">
+          <div class="flex items-end justify-between gap-4">
+            <div>
+              <p class="text-[10px] font-bold tracking-[.3em] text-cyan-100/70">SPEED</p>
+              <p><span id="speedText" class="text-4xl font-black tabular-nums text-white sm:text-5xl">000</span><span class="ml-1 text-xs font-bold text-cyan-100/70">KM/H</span></p>
+            </div>
+            <div class="text-right">
+              <p class="text-[10px] font-bold tracking-[.22em] text-cyan-100/70">GEAR</p>
+              <p id="gearText" class="text-3xl font-black text-cyan-200">1</p>
+            </div>
+          </div>
+          <div class="mt-3 h-3 overflow-hidden rounded-full bg-white/10">
+            <div id="rpmBar" class="rpm-bar w-full scale-x-0"></div>
+          </div>
+          <div class="mt-2 flex justify-between text-[10px] font-bold tracking-[.18em] text-slate-300/70">
+            <span>RPM</span><span id="rpmText">1000</span>
+          </div>
+        </div>
+
+        <div class="hud-glass hidden rounded-lg p-4 text-right backdrop-blur-md sm:block">
+          <p class="text-[10px] font-bold tracking-[.3em] text-cyan-100/70">TIME</p>
+          <p id="timerText" class="text-3xl font-black tabular-nums">00:00.000</p>
+          <p class="mt-2 text-[10px] font-bold tracking-[.3em] text-cyan-100/70">DISTANCE</p>
+          <p><span id="distanceText" class="text-2xl font-black tabular-nums">0.00</span><span class="ml-1 text-xs text-cyan-100/70">KM</span></p>
+        </div>
+      </div>
+
+      <div class="absolute bottom-3 left-3 right-3 grid gap-3 sm:bottom-5 sm:left-5 sm:right-5 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
+        <div class="hud-glass rounded-lg p-3 backdrop-blur-md sm:max-w-80">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="text-[10px] font-black tracking-[.25em] text-cyan-100/70">NITRO INJECTION</span>
+            <span id="nitroText" class="text-xs font-black text-cyan-200">0%</span>
+          </div>
+          <div class="h-4 overflow-hidden rounded-full bg-white/10">
+            <div id="nitroBar" class="h-full w-0 rounded-full bg-gradient-to-r from-cyan-300 via-blue-400 to-white shadow-[0_0_22px_rgba(49,119,255,.9)]"></div>
+          </div>
+        </div>
+
+        <div class="hud-glass mx-auto rounded-lg px-5 py-3 text-center backdrop-blur-md">
+          <p id="raceAlert" class="min-w-48 text-sm font-black tracking-[.28em] text-cyan-100/80">READY</p>
+        </div>
+
+        <div class="hud-glass rounded-lg p-3 backdrop-blur-md sm:ml-auto sm:min-w-72">
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-[10px] font-black tracking-[.25em] text-cyan-100/70">TRACTION CONTROL</span>
+            <span id="tractionText" class="rounded bg-cyan-300/15 px-2 py-1 text-xs font-black text-cyan-200">STABLE</span>
+          </div>
+          <div class="mt-2 flex items-center justify-between gap-4">
+            <span class="text-[10px] font-black tracking-[.25em] text-cyan-100/70">SLIPSTREAM</span>
+            <span id="draftText" class="rounded bg-white/10 px-2 py-1 text-xs font-black text-slate-200">OFF</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="wipeoutFlash" class="absolute inset-0 hidden bg-red-600/45 mix-blend-screen"></div>
+    </section>
+
+    <section id="resultsScreen" class="absolute inset-0 z-30 hidden items-center justify-center p-4">
+      <div class="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+      <div class="hud-glass relative w-full max-w-xl rounded-lg p-6 text-center backdrop-blur-xl sm:p-8">
+        <p class="text-sm font-bold tracking-[.36em] text-pink-200">RUN COMPLETE</p>
+        <h2 class="mt-2 text-4xl font-black tracking-wide sm:text-5xl">RESULTS</h2>
+        <div class="mt-6 grid grid-cols-2 gap-3 text-left">
+          <div class="rounded-md bg-white/5 p-4">
+            <p class="text-xs font-bold tracking-[.24em] text-cyan-100/60">TIME</p>
+            <p id="resultTime" class="mt-1 text-2xl font-black tabular-nums"></p>
+          </div>
+          <div class="rounded-md bg-white/5 p-4">
+            <p class="text-xs font-bold tracking-[.24em] text-cyan-100/60">TOP SPEED</p>
+            <p><span id="resultSpeed" class="mt-1 text-2xl font-black tabular-nums"></span><span class="text-xs text-cyan-100/60"> KM/H</span></p>
+          </div>
+          <div class="rounded-md bg-white/5 p-4">
+            <p class="text-xs font-bold tracking-[.24em] text-cyan-100/60">DRAFT BOOSTS</p>
+            <p id="resultDrafts" class="mt-1 text-2xl font-black tabular-nums"></p>
+          </div>
+          <div class="rounded-md bg-white/5 p-4">
+            <p class="text-xs font-bold tracking-[.24em] text-cyan-100/60">WIPEOUTS</p>
+            <p id="resultWipeouts" class="mt-1 text-2xl font-black tabular-nums"></p>
+          </div>
+        </div>
+        <button id="restartButton" class="button-focus mt-6 rounded-md bg-cyan-300 px-7 py-3 font-black tracking-[.2em] text-slate-950 shadow-[0_0_28px_rgba(25,216,255,.45)] transition hover:bg-white">RACE AGAIN</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+    const ui = {
+      menu: document.getElementById("menuScreen"),
+      hud: document.getElementById("hud"),
+      results: document.getElementById("resultsScreen"),
+      bikeCards: document.getElementById("bikeCards"),
+      start: document.getElementById("startButton"),
+      restart: document.getElementById("restartButton"),
+      speed: document.getElementById("speedText"),
+      gear: document.getElementById("gearText"),
+      rpm: document.getElementById("rpmText"),
+      rpmBar: document.getElementById("rpmBar"),
+      nitro: document.getElementById("nitroText"),
+      nitroBar: document.getElementById("nitroBar"),
+      timer: document.getElementById("timerText"),
+      distance: document.getElementById("distanceText"),
+      traction: document.getElementById("tractionText"),
+      draft: document.getElementById("draftText"),
+      alert: document.getElementById("raceAlert"),
+      flash: document.getElementById("wipeoutFlash"),
+      resultTime: document.getElementById("resultTime"),
+      resultSpeed: document.getElementById("resultSpeed"),
+      resultDrafts: document.getElementById("resultDrafts"),
+      resultWipeouts: document.getElementById("resultWipeouts")
+    };
+
+    const TAU = Math.PI * 2;
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeIn = t => t * t;
+    const easeOut = t => 1 - Math.pow(1 - t, 2);
+    const fmtTime = seconds => {
+      const m = Math.floor(seconds / 60).toString().padStart(2, "0");
+      const s = Math.floor(seconds % 60).toString().padStart(2, "0");
+      const ms = Math.floor((seconds % 1) * 1000).toString().padStart(3, "0");
+      return `${m}:${s}.${ms}`;
+    };
+
+    const CONFIG = {
+      roadWidth: 2400,
+      segmentLength: 190,
+      rumbleLength: 3,
+      cameraHeight: 980,
+      drawDistance: 260,
+      fieldOfView: 82,
+      lanes: 3,
+      raceDistance: 8200,
+      gravity: 9.8
+    };
+
+    const BIKES = [
+      {
+        id: "hayate",
+        name: "Hayate ZX-R",
+        accent: "#19d8ff",
+        subtitle: "Balanced factory superbike",
+        topSpeed: 338,
+        acceleration: 111,
+        braking: 188,
+        handling: 1.0,
+        traction: 0.92,
+        mass: 188
+      },
+      {
+        id: "oni",
+        name: "Oni V12 Black",
+        accent: "#ff2d86",
+        subtitle: "Unstable top-speed weapon",
+        topSpeed: 372,
+        acceleration: 124,
+        braking: 164,
+        handling: 0.84,
+        traction: 0.78,
+        mass: 202
+      },
+      {
+        id: "kusanagi",
+        name: "Kusanagi R7",
+        accent: "#c7ff4f",
+        subtitle: "Surgical cornering prototype",
+        topSpeed: 318,
+        acceleration: 103,
+        braking: 205,
+        handling: 1.22,
+        traction: 1.06,
+        mass: 176
+      }
+    ];
+
+    const GameState = Object.freeze({ MENU: "MENU", RACING: "RACING", RESULTS: "RESULTS" });
+
+    const input = {
+      left: false, right: false, up: false, down: false, nitro: false,
+      bind() {
+        const set = (key, state) => {
+          const k = key.toLowerCase();
+          if (k === "arrowleft" || k === "a") this.left = state;
+          if (k === "arrowright" || k === "d") this.right = state;
+          if (k === "arrowup" || k === "w") this.up = state;
+          if (k === "arrowdown" || k === "s") this.down = state;
+          if (k === " ") this.nitro = state;
+        };
+        window.addEventListener("keydown", e => {
+          if (["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," ","a","d","w","s","A","D","W","S"].includes(e.key)) e.preventDefault();
+          set(e.key, true);
+        }, { passive: false });
+        window.addEventListener("keyup", e => set(e.key, false));
+      }
+    };
+
+    class Camera {
+      constructor() {
+        this.depth = 1 / Math.tan((CONFIG.fieldOfView / 2) * Math.PI / 180);
+        this.shake = 0;
+        this.shakeX = 0;
+        this.shakeY = 0;
+        this.fovBoost = 0;
+        this.flash = 0;
+      }
+      hit(amount) {
+        this.shake = Math.max(this.shake, amount);
+        this.flash = Math.max(this.flash, amount * .12);
+      }
+      update(dt, speedRatio, nitroActive) {
+        const targetBoost = speedRatio * .22 + (nitroActive ? .18 : 0);
+        this.fovBoost = lerp(this.fovBoost, targetBoost, 1 - Math.pow(.001, dt));
+        this.depth = (1 / Math.tan(((CONFIG.fieldOfView + this.fovBoost * 26) / 2) * Math.PI / 180));
+        this.shake *= Math.pow(.035, dt);
+        this.flash *= Math.pow(.02, dt);
+        const n = performance.now() * .001;
+        this.shakeX = (Math.sin(n * 79) + Math.sin(n * 43)) * this.shake * 4.5;
+        this.shakeY = (Math.cos(n * 71) + Math.sin(n * 37)) * this.shake * 3.2;
+      }
+    }
+
+    class Road {
+      constructor() {
+        this.segments = [];
+        this.trackLength = 0;
+        this.build();
+      }
+      addSegment(curve, y) {
+        const n = this.segments.length;
+        this.segments.push({
+          index: n,
+          p1: { world: { x: 0, y, z: n * CONFIG.segmentLength }, camera: {}, screen: {} },
+          p2: { world: { x: 0, y, z: (n + 1) * CONFIG.segmentLength }, camera: {}, screen: {} },
+          curve,
+          color: Math.floor(n / CONFIG.rumbleLength) % 2 ? 1 : 0
+        });
+      }
+      addRoad(enter, hold, leave, curve, hill) {
+        const startY = this.lastY();
+        const total = enter + hold + leave;
+        const endY = startY + hill * CONFIG.segmentLength;
+        for (let n = 0; n < enter; n++) this.addSegment(easeIn(n / enter) * curve, easeIn(n / total) * (endY - startY) + startY);
+        for (let n = 0; n < hold; n++) this.addSegment(curve, easeIn((enter + n) / total) * (endY - startY) + startY);
+        for (let n = 0; n < leave; n++) this.addSegment(easeOut(1 - n / leave) * curve, easeIn((enter + hold + n) / total) * (endY - startY) + startY);
+      }
+      lastY() {
+        return this.segments.length ? this.segments[this.segments.length - 1].p2.world.y : 0;
+      }
+      build() {
+        this.addRoad(60, 80, 60, 0, 0);
+        this.addRoad(50, 80, 50, .55, 7);
+        this.addRoad(40, 70, 50, -.78, -9);
+        this.addRoad(40, 70, 40, .25, 5);
+        this.addRoad(60, 90, 60, -1.04, 11);
+        this.addRoad(50, 80, 50, .95, -13);
+        this.addRoad(60, 120, 60, 0, 7);
+        this.addRoad(40, 90, 40, -.42, -3);
+        this.addRoad(40, 100, 40, .7, 8);
+        this.addRoad(80, 150, 80, 0, -10);
+        this.trackLength = this.segments.length * CONFIG.segmentLength;
+      }
+      findSegment(z) {
+        return this.segments[Math.floor(z / CONFIG.segmentLength) % this.segments.length];
+      }
+      project(point, cameraX, cameraY, cameraZ, cameraDepth, width, height, roadWidth) {
+        point.camera.x = (point.world.x || 0) - cameraX;
+        point.camera.y = point.world.y - cameraY;
+        point.camera.z = point.world.z - cameraZ;
+        if (point.camera.z <= 0.01) point.camera.z += this.trackLength;
+        point.screen.scale = cameraDepth / point.camera.z;
+        point.screen.x = Math.round((width / 2) + (point.screen.scale * point.camera.x * width / 2));
+        point.screen.y = Math.round((height / 2) - (point.screen.scale * point.camera.y * height / 2));
+        point.screen.w = Math.round(point.screen.scale * roadWidth * width / 2);
+      }
+    }
+
+    class Player {
+      constructor() {
+        this.reset(BIKES[0]);
+      }
+      reset(bike) {
+        this.bike = bike;
+        this.x = 0;
+        this.z = 0;
+        this.speed = 0;
+        this.maxSpeed = bike.topSpeed / 3.6;
+        this.steerVelocity = 0;
+        this.lean = 0;
+        this.slip = 0;
+        this.tractionSlip = false;
+        this.nitro = 0;
+        this.nitroActive = 0;
+        this.draftTime = 0;
+        this.boostPulse = 0;
+        this.recover = 0;
+        this.glitch = 0;
+        this.topSpeedKmh = 0;
+      }
+      update(dt, roadCurve, draftTarget, camera, stats) {
+        const bike = this.bike;
+        const steeringInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        const speedRatio = clamp(this.speed / this.maxSpeed, 0, 1.4);
+        const steeringBuild = (2.55 + speedRatio * 1.15) * bike.handling;
+        const steeringReturn = steeringInput ? .55 : 4.9;
+        this.steerVelocity += steeringInput * steeringBuild * dt;
+        this.steerVelocity = lerp(this.steerVelocity, 0, steeringReturn * dt);
+        this.steerVelocity = clamp(this.steerVelocity, -2.7, 2.7);
+        this.lean = lerp(this.lean, clamp(this.steerVelocity * .92 + steeringInput * .22, -1.15, 1.15), 1 - Math.pow(.001, dt));
+
+        const aggressive = Math.abs(this.lean) > .72 && speedRatio > .82;
+        this.tractionSlip = aggressive && !input.down && Math.random() < (.36 + speedRatio * .28) * (1.08 - bike.traction);
+        this.slip = lerp(this.slip, this.tractionSlip ? 1 : 0, dt * (this.tractionSlip ? 7 : 3.2));
+        const slipPenalty = this.slip * (9 + speedRatio * 18);
+
+        let accel = 0;
+        if (this.recover > 0) {
+          this.recover = Math.max(0, this.recover - dt);
+          accel -= 18;
+        } else if (input.up) {
+          accel += bike.acceleration * (1 - speedRatio * .22);
+        } else {
+          accel -= (10 + this.speed * .14);
+        }
+        if (input.down) accel -= bike.braking * (this.speed > 16 ? 1 : .5);
+        accel -= this.speed * this.speed * .0021;
+        accel -= slipPenalty;
+
+        if (this.nitroActive > 0) {
+          this.nitroActive = Math.max(0, this.nitroActive - dt);
+          accel += 118;
+        } else if (input.nitro && this.nitro >= 1) {
+          this.nitro = 0;
+          this.nitroActive = 3.2;
+          camera.hit(1.7);
+          stats.drafts++;
+        }
+
+        if (draftTarget) {
+          this.draftTime += dt;
+          this.nitro = clamp(this.nitro + dt * .115, 0, 1);
+          if (this.draftTime >= 2) {
+            this.draftTime = 0;
+            this.boostPulse = 1.15;
+            this.nitro = clamp(this.nitro + .34, 0, 1);
+            this.speed += 18;
+            camera.hit(.75);
+            stats.drafts++;
+          }
+        } else {
+          this.draftTime = Math.max(0, this.draftTime - dt * 1.8);
+        }
+        this.boostPulse = Math.max(0, this.boostPulse - dt * 1.7);
+        this.glitch = Math.max(0, this.glitch - dt * 1.8);
+
+        const cap = this.maxSpeed * (this.nitroActive > 0 ? 1.28 : 1) + this.boostPulse * 18;
+        this.speed = clamp(this.speed + accel * dt, 0, cap);
+        const lateralSpeed = this.steerVelocity * dt * (.58 + speedRatio * 1.65) * bike.handling;
+        this.x += lateralSpeed;
+        this.x -= roadCurve * dt * speedRatio * 1.15;
+        if (this.slip > .1) this.x += this.lean * this.slip * dt * 1.2;
+
+        if (Math.abs(this.x) > 1.03) {
+          this.x = clamp(this.x, -1.12, 1.12);
+          this.speed *= 1 - clamp(dt * (1.3 + speedRatio), 0, .18);
+          camera.hit(.95);
+          sparks.spawn(Math.sign(this.x), 22 + speedRatio * 38);
+        }
+
+        this.z += this.speed * dt * 60;
+        this.topSpeedKmh = Math.max(this.topSpeedKmh, Math.round(this.speed * 3.6));
+      }
+      wipeout(camera, stats) {
+        if (this.recover > 0) return;
+        this.speed = Math.min(this.speed * .08, 7);
+        this.recover = 2.7;
+        this.glitch = 1.6;
+        this.nitroActive = 0;
+        this.draftTime = 0;
+        stats.wipeouts++;
+        camera.hit(4.8);
+      }
+    }
+
+    class TrafficManager {
+      constructor(road) {
+        this.road = road;
+        this.entities = [];
+        this.spawnTimer = 0;
+      }
+      reset() {
+        this.entities.length = 0;
+        for (let i = 0; i < 18; i++) this.spawn(i * 900 + 1000);
+      }
+      spawn(offsetZ) {
+        const rival = Math.random() < .28;
+        const lane = [-.66, 0, .66][Math.floor(Math.random() * 3)] + (Math.random() - .5) * .12;
+        this.entities.push({
+          z: game.player.z + offsetZ,
+          x: lane,
+          speed: (rival ? 235 + Math.random() * 55 : 118 + Math.random() * 82) / 3.6,
+          type: rival ? "rival" : "car",
+          wobble: Math.random() * TAU,
+          color: rival ? (Math.random() < .5 ? "#ff314f" : "#111827") : (Math.random() < .5 ? "#d8dde5" : "#8d99a8"),
+          width: rival ? .16 : .28,
+          length: rival ? 1.0 : 1.25
+        });
+      }
+      update(dt, player, camera) {
+        this.spawnTimer -= dt;
+        if (this.spawnTimer <= 0) {
+          this.spawnTimer = Math.random() * .8 + .45;
+          this.spawn(3400 + Math.random() * 2800);
+        }
+        let draftTarget = null;
+        for (const e of this.entities) {
+          e.z += e.speed * dt * 60;
+          e.wobble += dt * (e.type === "rival" ? 2.4 : .8);
+          if (e.type === "rival") e.x += Math.sin(e.wobble) * dt * .08;
+          const dz = e.z - player.z;
+          const dx = Math.abs(e.x - player.x);
+          if (dz > 120 && dz < 720 && dx < (e.type === "rival" ? .16 : .22) && player.speed > e.speed * .72) draftTarget = e;
+          if (dz > -60 && dz < 210 && dx < (e.type === "rival" ? .18 : .27)) {
+            if (player.speed > e.speed + 5 || dz < 70) player.wipeout(camera, game.stats);
+            else {
+              player.speed *= .78;
+              camera.hit(1.2);
+            }
+          }
+        }
+        this.entities = this.entities.filter(e => e.z > player.z - 1600 && e.z < player.z + 9200);
+        return draftTarget;
+      }
+    }
+
+    class ParticleSystem {
+      constructor() {
+        this.items = [];
+      }
+      spawn(side, count) {
+        for (let i = 0; i < count; i++) {
+          this.items.push({
+            x: side * (canvas.width * (.42 + Math.random() * .05)),
+            y: canvas.height * (.7 + Math.random() * .13),
+            vx: -side * (120 + Math.random() * 380),
+            vy: -60 - Math.random() * 260,
+            life: .25 + Math.random() * .45,
+            max: .7,
+            size: 1 + Math.random() * 3,
+            color: Math.random() < .5 ? "#ffbe45" : "#f8fafc"
+          });
+        }
+      }
+      update(dt) {
+        for (const p of this.items) {
+          p.life -= dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 820 * dt;
+        }
+        this.items = this.items.filter(p => p.life > 0);
+      }
+      render(ctx) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const p of this.items) {
+          ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size * 5, p.size);
+        }
+        ctx.restore();
+      }
+    }
+
+    const road = new Road();
+    const camera = new Camera();
+    const sparks = new ParticleSystem();
+
+    const game = {
+      state: GameState.MENU,
+      selectedBike: BIKES[0],
+      player: new Player(),
+      traffic: null,
+      stats: { time: 0, distance: 0, drafts: 0, wipeouts: 0 },
+      last: 0,
+      backgroundOffset: 0,
+      resize() {
+        const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+        canvas.width = Math.floor(innerWidth * dpr);
+        canvas.height = Math.floor(innerHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      },
+      setState(next) {
+        this.state = next;
+        ui.menu.classList.toggle("hidden", next !== GameState.MENU);
+        ui.hud.classList.toggle("hidden", next !== GameState.RACING);
+        ui.results.classList.toggle("hidden", next !== GameState.RESULTS);
+        ui.results.classList.toggle("flex", next === GameState.RESULTS);
+      },
+      startRace() {
+        this.player.reset(this.selectedBike);
+        this.traffic = new TrafficManager(road);
+        this.traffic.reset();
+        this.stats = { time: 0, distance: 0, drafts: 0, wipeouts: 0 };
+        camera.shake = 0;
+        camera.flash = 0;
+        this.setState(GameState.RACING);
+      },
+      finishRace() {
+        ui.resultTime.textContent = fmtTime(this.stats.time);
+        ui.resultSpeed.textContent = this.player.topSpeedKmh;
+        ui.resultDrafts.textContent = this.stats.drafts;
+        ui.resultWipeouts.textContent = this.stats.wipeouts;
+        this.setState(GameState.RESULTS);
+      },
+      update(dt) {
+        if (this.state !== GameState.RACING) return;
+        this.stats.time += dt;
+        const baseSegment = road.findSegment(this.player.z);
+        const draftTarget = this.traffic.update(dt, this.player, camera);
+        this.player.update(dt, baseSegment.curve, draftTarget, camera, this.stats);
+        this.stats.distance = this.player.z / (CONFIG.segmentLength * 60);
+        this.backgroundOffset += baseSegment.curve * dt * this.player.speed * .00028;
+        camera.update(dt, clamp(this.player.speed / this.player.maxSpeed, 0, 1.35), this.player.nitroActive > 0);
+        sparks.update(dt);
+        if (this.stats.distance >= CONFIG.raceDistance / 1000) this.finishRace();
+        this.updateHud(draftTarget);
+      },
+      updateHud(draftTarget) {
+        const speedKmh = Math.round(this.player.speed * 3.6);
+        const gear = clamp(Math.floor(speedKmh / 62) + 1, 1, 6);
+        const rpmRatio = clamp((speedKmh % 62) / 62 * .72 + speedKmh / (this.selectedBike.topSpeed * 4.8), .08, 1);
+        ui.speed.textContent = speedKmh.toString().padStart(3, "0");
+        ui.gear.textContent = gear;
+        ui.rpm.textContent = Math.round(1200 + rpmRatio * 12800).toString();
+        ui.rpmBar.style.transform = `scaleX(${rpmRatio})`;
+        ui.nitro.textContent = `${Math.round(this.player.nitro * 100)}%`;
+        ui.nitroBar.style.width = `${this.player.nitro * 100}%`;
+        ui.timer.textContent = fmtTime(this.stats.time);
+        ui.distance.textContent = this.stats.distance.toFixed(2);
+        ui.traction.textContent = this.player.tractionSlip ? "SLIP" : this.player.slip > .18 ? "RECOVER" : "STABLE";
+        ui.traction.className = `rounded px-2 py-1 text-xs font-black ${this.player.tractionSlip ? "bg-red-400/25 text-red-200 pulse-hot" : "bg-cyan-300/15 text-cyan-200"}`;
+        ui.draft.textContent = draftTarget ? `${Math.min(100, Math.round(this.player.draftTime / 2 * 100))}%` : "OFF";
+        ui.draft.className = `rounded px-2 py-1 text-xs font-black ${draftTarget ? "bg-blue-400/25 text-blue-100" : "bg-white/10 text-slate-200"}`;
+        if (this.player.recover > 0) ui.alert.textContent = "WIPEOUT";
+        else if (this.player.nitroActive > 0) ui.alert.textContent = "NITRO";
+        else if (draftTarget) ui.alert.textContent = "SLIPSTREAM";
+        else if (this.player.tractionSlip) ui.alert.textContent = "COUNTER STEER";
+        else ui.alert.textContent = "APEX READY";
+        ui.flash.classList.toggle("hidden", camera.flash < .05 && this.player.glitch <= 0);
+        ui.flash.style.opacity = clamp(camera.flash + this.player.glitch * .25, 0, .75);
+      },
+      render() {
+        const w = innerWidth;
+        const h = innerHeight;
+        ctx.save();
+        ctx.translate(camera.shakeX, camera.shakeY);
+        renderBackground(ctx, w, h, this.backgroundOffset, this.player.speed / this.player.maxSpeed);
+        renderRoad(ctx, w, h);
+        renderEntities(ctx, w, h);
+        renderBike(ctx, w, h);
+        sparks.render(ctx);
+        renderPost(ctx, w, h);
+        ctx.restore();
+      },
+      loop(now) {
+        const dt = clamp((now - this.last) / 1000 || 0, 0, 1 / 30);
+        this.last = now;
+        this.update(dt);
+        this.render();
+        requestAnimationFrame(t => this.loop(t));
+      }
+    };
+    game.traffic = new TrafficManager(road);
+
+    function renderBackground(ctx, w, h, offset, speedRatio) {
+      const grd = ctx.createLinearGradient(0, 0, 0, h);
+      grd.addColorStop(0, "#060817");
+      grd.addColorStop(.45, "#10153a");
+      grd.addColorStop(.66, "#25103b");
+      grd.addColorStop(1, "#05060d");
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 90; i++) {
+        const x = (i * 173 + Math.sin(i) * 97 + offset * 80) % (w + 80) - 40;
+        const y = (i * 61) % (h * .44);
+        ctx.globalAlpha = .15 + (i % 5) * .05;
+        ctx.fillStyle = i % 7 ? "#ccfbff" : "#ff9ad1";
+        ctx.fillRect(x, y, 1.4, 1.4);
+      }
+      ctx.restore();
+
+      drawSkylineLayer(ctx, w, h, offset * 35, h * .47, .55, "#10172a", .8);
+      drawSkylineLayer(ctx, w, h, offset * 70, h * .54, .78, "#0b1021", 1);
+      drawSkylineLayer(ctx, w, h, offset * 122, h * .6, 1.0, "#070a13", 1);
+
+      const horizon = ctx.createLinearGradient(0, h * .48, 0, h * .72);
+      horizon.addColorStop(0, "rgba(25,216,255,.14)");
+      horizon.addColorStop(.45, "rgba(255,45,134,.1)");
+      horizon.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = horizon;
+      ctx.fillRect(0, h * .46, w, h * .28);
+
+      if (speedRatio > .7) {
+        ctx.save();
+        ctx.globalAlpha = (speedRatio - .7) * .28;
+        const rg = ctx.createRadialGradient(w / 2, h * .62, 40, w / 2, h * .62, Math.max(w, h) * .72);
+        rg.addColorStop(0, "rgba(255,255,255,0)");
+        rg.addColorStop(.62, "rgba(25,216,255,.05)");
+        rg.addColorStop(1, "rgba(49,119,255,.2)");
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      }
+    }
+
+    function drawSkylineLayer(ctx, w, h, offset, baseY, scale, color, alpha) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const block = 110 * scale;
+      for (let i = -2; i < Math.ceil(w / block) + 3; i++) {
+        const seed = i * 9283;
+        const x = ((i * block - offset) % (w + block * 4)) - block * 2;
+        const bw = (48 + Math.abs(Math.sin(seed)) * 84) * scale;
+        const bh = (120 + Math.abs(Math.cos(seed * .37)) * 250) * scale;
+        ctx.fillStyle = color;
+        ctx.fillRect(x, baseY - bh, bw, bh);
+        ctx.fillStyle = i % 3 === 0 ? "rgba(25,216,255,.75)" : i % 4 === 0 ? "rgba(255,45,134,.7)" : "rgba(255,245,160,.45)";
+        for (let wy = baseY - bh + 16 * scale; wy < baseY - 14; wy += 22 * scale) {
+          for (let wx = x + 10 * scale; wx < x + bw - 8 * scale; wx += 19 * scale) {
+            if ((Math.floor(wx + wy + seed) % 5) !== 0) ctx.fillRect(wx, wy, 4 * scale, 8 * scale);
+          }
+        }
+        if (i % 5 === 0) {
+          ctx.save();
+          ctx.translate(x + bw * .5, baseY - bh + 38 * scale);
+          ctx.rotate(-Math.PI / 2);
+          ctx.fillStyle = "rgba(255,45,134,.86)";
+          ctx.font = `${Math.max(12, 18 * scale)}px ui-sans-serif`;
+          ctx.fillText("東京", 0, 0);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    function renderRoad(ctx, w, h) {
+      const player = game.player;
+      const baseSegment = road.findSegment(player.z);
+      const baseIndex = baseSegment.index;
+      const basePercent = (player.z % CONFIG.segmentLength) / CONFIG.segmentLength;
+      const cameraZ = player.z - CONFIG.cameraHeight * .58;
+      const cameraY = CONFIG.cameraHeight + lerp(baseSegment.p1.world.y, baseSegment.p2.world.y, basePercent);
+      let x = 0;
+      let dx = -(baseSegment.curve * basePercent);
+      let maxY = h;
+      ctx.lineWidth = 1;
+
+      for (let n = 0; n < CONFIG.drawDistance; n++) {
+        const seg = road.segments[(baseIndex + n) % road.segments.length];
+        seg.looped = seg.index < baseIndex;
+        seg.fog = n / CONFIG.drawDistance;
+        seg.clip = maxY;
+        road.project(seg.p1, (player.x * CONFIG.roadWidth) - x, cameraY, cameraZ - (seg.looped ? road.trackLength : 0), camera.depth, w, h, CONFIG.roadWidth);
+        road.project(seg.p2, (player.x * CONFIG.roadWidth) - x - dx, cameraY, cameraZ - (seg.looped ? road.trackLength : 0), camera.depth, w, h, CONFIG.roadWidth);
+        x += dx;
+        dx += seg.curve;
+        if (seg.p1.camera.z <= camera.depth || seg.p2.screen.y >= maxY || seg.p2.screen.y >= seg.p1.screen.y) continue;
+        drawSegment(ctx, w, CONFIG.lanes, seg.p1.screen.x, seg.p1.screen.y, seg.p1.screen.w, seg.p2.screen.x, seg.p2.screen.y, seg.p2.screen.w, seg.color, seg.fog);
+        maxY = seg.p2.screen.y;
+      }
+    }
+
+    function polygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.lineTo(x4, y4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawSegment(ctx, width, lanes, x1, y1, w1, x2, y2, w2, color, fog) {
+      const rumble1 = w1 / 5;
+      const rumble2 = w2 / 5;
+      const laneW1 = w1 * 2 / lanes;
+      const laneW2 = w2 * 2 / lanes;
+      const grass = color ? "#081422" : "#07101c";
+      const roadColor = color ? "#151923" : "#10131b";
+      const laneColor = color ? "rgba(244,248,255,.72)" : "rgba(244,248,255,.22)";
+      const curbA = color ? "#f8fafc" : "#ff314f";
+      const curbB = color ? "#ff314f" : "#f8fafc";
+
+      polygon(ctx, 0, y2, width, y2, width, y1, 0, y1, grass);
+      polygon(ctx, x1 - w1 - rumble1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - rumble2, y2, curbA);
+      polygon(ctx, x1 + w1 + rumble1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + rumble2, y2, curbB);
+      polygon(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, roadColor);
+
+      ctx.save();
+      ctx.globalAlpha = clamp(1 - fog * 1.15, 0, 1);
+      for (let lane = 1; lane < lanes; lane++) {
+        const lx1 = x1 - w1 + laneW1 * lane;
+        const lx2 = x2 - w2 + laneW2 * lane;
+        const dashW1 = Math.max(1, w1 / 50);
+        const dashW2 = Math.max(1, w2 / 50);
+        polygon(ctx, lx1 - dashW1, y1, lx1 + dashW1, y1, lx2 + dashW2, y2, lx2 - dashW2, y2, laneColor);
+      }
+      ctx.restore();
+    }
+
+    function renderEntities(ctx, w, h) {
+      if (!game.traffic) return;
+      const player = game.player;
+      const cameraZ = player.z - CONFIG.cameraHeight * .58;
+      const baseSegment = road.findSegment(player.z);
+      const cameraY = CONFIG.cameraHeight + baseSegment.p1.world.y;
+      const sorted = [...game.traffic.entities].sort((a, b) => b.z - a.z);
+      for (const e of sorted) {
+        const dz = e.z - player.z;
+        if (dz < -80 || dz > CONFIG.segmentLength * CONFIG.drawDistance) continue;
+        const seg = road.findSegment(e.z);
+        const p = { world: { x: e.x * CONFIG.roadWidth, y: seg.p1.world.y, z: e.z }, camera: {}, screen: {} };
+        road.project(p, player.x * CONFIG.roadWidth, cameraY, cameraZ, camera.depth, w, h, CONFIG.roadWidth);
+        const scale = p.screen.scale;
+        const sw = w * scale * CONFIG.roadWidth * e.width;
+        const sh = sw * (e.type === "rival" ? 1.5 : .72);
+        if (p.screen.y < -100 || p.screen.y > h + 120 || sw < 4) continue;
+        if (e.type === "rival") drawRival(ctx, p.screen.x, p.screen.y, sw, sh, e.color);
+        else drawCar(ctx, p.screen.x, p.screen.y, sw, sh, e.color);
+      }
+    }
+
+    function drawCar(ctx, x, y, w, h, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = "rgba(0,0,0,.35)";
+      ctx.beginPath();
+      ctx.ellipse(0, h * .17, w * .58, h * .18, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = color;
+      roundRect(ctx, -w * .5, -h * .42, w, h * .72, Math.max(2, w * .05));
+      ctx.fill();
+      ctx.fillStyle = "#111827";
+      roundRect(ctx, -w * .32, -h * .58, w * .64, h * .32, Math.max(2, w * .04));
+      ctx.fill();
+      ctx.fillStyle = "#fef3c7";
+      ctx.fillRect(-w * .42, -h * .12, w * .16, h * .08);
+      ctx.fillRect(w * .26, -h * .12, w * .16, h * .08);
+      ctx.fillStyle = "#ff314f";
+      ctx.fillRect(-w * .46, h * .16, w * .16, h * .06);
+      ctx.fillRect(w * .3, h * .16, w * .16, h * .06);
+      ctx.restore();
+    }
+
+    function drawRival(ctx, x, y, w, h, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = "rgba(0,0,0,.4)";
+      ctx.beginPath();
+      ctx.ellipse(0, h * .16, w * .55, h * .12, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-w * .18, -h * .55, w * .36, h * .68);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, -h * .78);
+      ctx.lineTo(w * .34, -h * .1);
+      ctx.lineTo(w * .18, h * .24);
+      ctx.lineTo(-w * .18, h * .24);
+      ctx.lineTo(-w * .34, -h * .1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#19d8ff";
+      ctx.lineWidth = Math.max(1, w * .035);
+      ctx.beginPath();
+      ctx.moveTo(-w * .28, h * .2);
+      ctx.lineTo(w * .28, h * .2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function renderBike(ctx, w, h) {
+      const p = game.player;
+      const cx = w / 2 + p.x * w * .12 + Math.sin(performance.now() * .055) * p.glitch * 18;
+      const cy = h * .79 + Math.abs(p.lean) * 10 + Math.cos(performance.now() * .05) * p.glitch * 14;
+      const lean = p.lean * .34;
+      const size = Math.min(w, h) * .16;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(lean);
+
+      if (p.nitroActive > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const flame = ctx.createLinearGradient(0, size * .48, 0, size * 1.42);
+        flame.addColorStop(0, "rgba(255,255,255,.95)");
+        flame.addColorStop(.28, "rgba(25,216,255,.9)");
+        flame.addColorStop(1, "rgba(49,119,255,0)");
+        ctx.fillStyle = flame;
+        ctx.beginPath();
+        ctx.moveTo(-size * .14, size * .38);
+        ctx.lineTo(size * .14, size * .38);
+        ctx.lineTo(0, size * (1.2 + Math.random() * .32));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = "rgba(0,0,0,.42)";
+      ctx.beginPath();
+      ctx.ellipse(0, size * .45, size * .48, size * .16, 0, 0, TAU);
+      ctx.fill();
+
+      ctx.fillStyle = "#030712";
+      ctx.fillRect(-size * .11, -size * .54, size * .22, size * .92);
+      ctx.fillStyle = p.bike.accent;
+      ctx.beginPath();
+      ctx.moveTo(0, -size * .75);
+      ctx.lineTo(size * .28, -size * .05);
+      ctx.lineTo(size * .18, size * .48);
+      ctx.lineTo(-size * .18, size * .48);
+      ctx.lineTo(-size * .28, -size * .05);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#e0faff";
+      ctx.beginPath();
+      ctx.moveTo(0, -size * .68);
+      ctx.lineTo(size * .13, -size * .38);
+      ctx.lineTo(-size * .13, -size * .38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = size * .08;
+      ctx.beginPath();
+      ctx.moveTo(-size * .36, -size * .15);
+      ctx.lineTo(-size * .1, -size * .02);
+      ctx.moveTo(size * .36, -size * .15);
+      ctx.lineTo(size * .1, -size * .02);
+      ctx.stroke();
+
+      if (p.slip > .1) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = `rgba(255,190,69,${p.slip})`;
+        ctx.lineWidth = size * .025;
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.moveTo((Math.random() - .5) * size * .35, size * .35);
+          ctx.lineTo((Math.random() - .5) * size * .9, size * (.78 + Math.random() * .35));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function renderPost(ctx, w, h) {
+      if (game.player.nitroActive > 0 || game.player.boostPulse > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = clamp(game.player.nitroActive * .12 + game.player.boostPulse * .22, 0, .55);
+        for (let i = 0; i < 18; i++) {
+          const a = i / 18 * TAU;
+          ctx.strokeStyle = i % 2 ? "rgba(25,216,255,.7)" : "rgba(255,255,255,.5)";
+          ctx.lineWidth = 1 + Math.random() * 2;
+          ctx.beginPath();
+          ctx.moveTo(w / 2 + Math.cos(a) * w * .08, h * .62 + Math.sin(a) * h * .06);
+          ctx.lineTo(w / 2 + Math.cos(a) * w * .68, h * .62 + Math.sin(a) * h * .42);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (camera.flash > .02) {
+        ctx.save();
+        ctx.globalAlpha = camera.flash * .22;
+        ctx.fillStyle = "#ff314f";
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      }
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function buildMenu() {
+      ui.bikeCards.innerHTML = "";
+      BIKES.forEach((bike, index) => {
+        const card = document.createElement("button");
+        card.className = "button-focus group rounded-lg border p-4 text-left backdrop-blur-md transition";
+        card.style.borderColor = bike === game.selectedBike ? bike.accent : "rgba(255,255,255,.14)";
+        card.style.background = bike === game.selectedBike ? "rgba(25,216,255,.12)" : "rgba(0,0,0,.28)";
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-xs font-black tracking-[.25em] text-cyan-100/60">0${index + 1}</p>
+              <h3 class="mt-1 text-2xl font-black tracking-wide">${bike.name}</h3>
+              <p class="mt-1 text-sm text-slate-300">${bike.subtitle}</p>
+            </div>
+            <div class="h-10 w-10 rounded-full border border-white/15" style="background:${bike.accent}; box-shadow:0 0 28px ${bike.accent}99"></div>
+          </div>
+          <div class="mt-5 grid gap-3 text-xs font-bold tracking-[.18em] text-slate-300">
+            ${statLine("TOP", bike.topSpeed / 380)}
+            ${statLine("ACCEL", bike.acceleration / 130)}
+            ${statLine("HANDLING", bike.handling / 1.25)}
+            ${statLine("TRACTION", bike.traction / 1.1)}
+          </div>
+        `;
+        card.addEventListener("click", () => {
+          game.selectedBike = bike;
+          buildMenu();
+        });
+        ui.bikeCards.appendChild(card);
+      });
+    }
+
+    function statLine(label, value) {
+      return `<div><div class="mb-1 flex justify-between"><span>${label}</span><span>${Math.round(clamp(value, 0, 1) * 100)}</span></div><div class="h-2 overflow-hidden rounded-full bg-white/10"><div class="h-full rounded-full bg-cyan-300" style="width:${clamp(value, 0, 1) * 100}%"></div></div></div>`;
+    }
+
+    ui.start.addEventListener("click", () => game.startRace());
+    ui.restart.addEventListener("click", () => {
+      game.setState(GameState.MENU);
+      buildMenu();
+    });
+    window.addEventListener("resize", () => game.resize());
+    input.bind();
+    buildMenu();
+    game.resize();
+    game.setState(GameState.MENU);
+    requestAnimationFrame(t => {
+      game.last = t;
+      game.loop(t);
+    });
+  </script>
+</body>
+</html>
